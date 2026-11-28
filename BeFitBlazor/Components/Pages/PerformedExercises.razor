@@ -1,0 +1,271 @@
+﻿@page "/performed-exercises"
+@attribute [Authorize]
+@rendermode InteractiveServer
+@inject PerformedExerciseService PerformedExerciseService
+@inject TrainingSessionService SessionService
+@inject ExerciseTypeService ExerciseTypeService
+@inject AuthenticationStateProvider AuthStateProvider
+
+<PageTitle>Wykonane ćwiczenia — BeFit</PageTitle>
+
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <div>
+        <h2>Wykonane ćwiczenia w sesjach</h2>
+        <p class="text-muted mb-0">Rejestruj obciążenie, serie oraz powtórzenia wykonane podczas swoich sesji.</p>
+    </div>
+    <button class="btn btn-primary" @onclick="StartCreate">Dodaj wykonane ćwiczenie</button>
+</div>
+
+@if (!string.IsNullOrWhiteSpace(_statusMessage))
+{
+    <div class="alert alert-success">@_statusMessage</div>
+}
+
+@if (!string.IsNullOrWhiteSpace(_errorMessage))
+{
+    <div class="alert alert-danger">@_errorMessage</div>
+}
+
+@if (_editingModel != null)
+{
+    <div class="card mb-4">
+        <div class="card-header">
+            <strong>@(_isNew ? "Nowe wykonane ćwiczenie" : "Edycja wykonanego ćwiczenia")</strong>
+        </div>
+        <div class="card-body">
+            @if (_sessions.Count == 0)
+            {
+                <div class="alert alert-warning">
+                    Najpierw utwórz przynajmniej jedną <strong>sesję treningową</strong> w zakładce „Moje sesje treningowe”.
+                </div>
+            }
+            else if (_exerciseTypes.Count == 0)
+            {
+                <div class="alert alert-warning">
+                    Brak typów ćwiczeń w katalogu. Poproś administratora o dodanie typów ćwiczeń.
+                </div>
+            }
+            else
+            {
+                <EditForm Model="_editingModel" OnValidSubmit="SaveAsync">
+                    <DataAnnotationsValidator />
+                    <ValidationSummary class="text-danger mb-3" />
+
+                    <div class="row">
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label" for="sessionSelect">
+                                @(DisplayHelper.Label(typeof(PerformedExercise), nameof(PerformedExercise.TrainingSessionId)))
+                            </label>
+                            <InputSelect id="sessionSelect" class="form-select" @bind-Value="_editingModel.TrainingSessionId">
+                                <option value="0">-- Wybierz sesję treningową --</option>
+                                @foreach (var s in _sessions)
+                                {
+                                    <option value="@s.Id">@s.DisplayLabel @(string.IsNullOrWhiteSpace(s.Notes) ? "" : $"({s.Notes})")</option>
+                                }
+                            </InputSelect>
+                            <div class="form-text">@(DisplayHelper.Desc(typeof(PerformedExercise), nameof(PerformedExercise.TrainingSessionId)))</div>
+                            <ValidationMessage For="() => _editingModel.TrainingSessionId" class="text-danger" />
+                        </div>
+
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label" for="typeSelect">
+                                @(DisplayHelper.Label(typeof(PerformedExercise), nameof(PerformedExercise.ExerciseTypeId)))
+                            </label>
+                            <InputSelect id="typeSelect" class="form-select" @bind-Value="_editingModel.ExerciseTypeId">
+                                <option value="0">-- Wybierz typ ćwiczenia --</option>
+                                @foreach (var t in _exerciseTypes)
+                                {
+                                    <option value="@t.Id">@t.Name</option>
+                                }
+                            </InputSelect>
+                            <div class="form-text">@(DisplayHelper.Desc(typeof(PerformedExercise), nameof(PerformedExercise.ExerciseTypeId)))</div>
+                            <ValidationMessage For="() => _editingModel.ExerciseTypeId" class="text-danger" />
+                        </div>
+                    </div>
+
+                    <div class="row">
+                        <div class="col-md-4 mb-3">
+                            <label class="form-label" for="weightInput">
+                                @(DisplayHelper.Label(typeof(PerformedExercise), nameof(PerformedExercise.WeightKg)))
+                            </label>
+                            <InputNumber id="weightInput" class="form-control" @bind-Value="_editingModel.WeightKg" />
+                            <div class="form-text">@(DisplayHelper.Desc(typeof(PerformedExercise), nameof(PerformedExercise.WeightKg)))</div>
+                            <ValidationMessage For="() => _editingModel.WeightKg" class="text-danger" />
+                        </div>
+
+                        <div class="col-md-4 mb-3">
+                            <label class="form-label" for="setsInput">
+                                @(DisplayHelper.Label(typeof(PerformedExercise), nameof(PerformedExercise.Sets)))
+                            </label>
+                            <InputNumber id="setsInput" class="form-control" @bind-Value="_editingModel.Sets" />
+                            <div class="form-text">@(DisplayHelper.Desc(typeof(PerformedExercise), nameof(PerformedExercise.Sets)))</div>
+                            <ValidationMessage For="() => _editingModel.Sets" class="text-danger" />
+                        </div>
+
+                        <div class="col-md-4 mb-3">
+                            <label class="form-label" for="repsInput">
+                                @(DisplayHelper.Label(typeof(PerformedExercise), nameof(PerformedExercise.Reps)))
+                            </label>
+                            <InputNumber id="repsInput" class="form-control" @bind-Value="_editingModel.Reps" />
+                            <div class="form-text">@(DisplayHelper.Desc(typeof(PerformedExercise), nameof(PerformedExercise.Reps)))</div>
+                            <ValidationMessage For="() => _editingModel.Reps" class="text-danger" />
+                        </div>
+                    </div>
+
+                    <button type="submit" class="btn btn-success me-2">Zapisz</button>
+                    <button type="button" class="btn btn-secondary" @onclick="CancelEdit">Anuluj</button>
+                </EditForm>
+            }
+        </div>
+    </div>
+}
+
+@if (_items == null)
+{
+    <p>Ładowanie wykonanych ćwiczeń...</p>
+}
+else if (_items.Count == 0)
+{
+    <div class="alert alert-info">Brak zapisanych wykonanych ćwiczeń.</div>
+}
+else
+{
+    <table class="table table-striped table-hover align-middle">
+        <thead>
+            <tr>
+                <th>@(DisplayHelper.Label(typeof(PerformedExercise), nameof(PerformedExercise.TrainingSessionId)))</th>
+                <th>@(DisplayHelper.Label(typeof(PerformedExercise), nameof(PerformedExercise.ExerciseTypeId)))</th>
+                <th>@(DisplayHelper.Label(typeof(PerformedExercise), nameof(PerformedExercise.WeightKg)))</th>
+                <th>@(DisplayHelper.Label(typeof(PerformedExercise), nameof(PerformedExercise.Sets)))</th>
+                <th>@(DisplayHelper.Label(typeof(PerformedExercise), nameof(PerformedExercise.Reps)))</th>
+                <th class="text-end">Akcje</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var item in _items)
+            {
+                <tr>
+                    <td>@(item.TrainingSession?.DisplayLabel ?? "—")</td>
+                    <td>@(item.ExerciseType?.Name ?? "—")</td>
+                    <td>@item.WeightKg.ToString("0.##") kg</td>
+                    <td>@item.Sets</td>
+                    <td>@item.Reps</td>
+                    <td class="text-end">
+                        <button class="btn btn-sm btn-outline-primary me-1" @onclick="() => StartEdit(item)">Edytuj</button>
+                        <button class="btn btn-sm btn-outline-danger" @onclick="() => DeleteAsync(item.Id)">Usuń</button>
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+}
+
+@code {
+    private string? _userId;
+    private List<PerformedExercise>? _items;
+    private List<TrainingSession> _sessions = [];
+    private List<ExerciseType> _exerciseTypes = [];
+    private PerformedExercise? _editingModel;
+    private bool _isNew;
+    private string? _statusMessage;
+    private string? _errorMessage;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var authState = await AuthStateProvider.GetAuthenticationStateAsync();
+        _userId = authState.User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (!string.IsNullOrWhiteSpace(_userId))
+        {
+            await LoadDataAsync();
+        }
+    }
+
+    private async Task LoadDataAsync()
+    {
+        _items = await PerformedExerciseService.GetUserExercisesAsync(_userId!);
+        _sessions = await SessionService.GetUserSessionsAsync(_userId!);
+        _exerciseTypes = await ExerciseTypeService.GetAllAsync();
+    }
+
+    private void StartCreate()
+    {
+        _errorMessage = null;
+        _statusMessage = null;
+        _isNew = true;
+        _editingModel = new PerformedExercise
+        {
+            TrainingSessionId = _sessions.FirstOrDefault()?.Id ?? 0,
+            ExerciseTypeId = _exerciseTypes.FirstOrDefault()?.Id ?? 0,
+            WeightKg = 0,
+            Sets = 3,
+            Reps = 10
+        };
+    }
+
+    private void StartEdit(PerformedExercise item)
+    {
+        _errorMessage = null;
+        _statusMessage = null;
+        _isNew = false;
+        _editingModel = new PerformedExercise
+        {
+            Id = item.Id,
+            TrainingSessionId = item.TrainingSessionId,
+            ExerciseTypeId = item.ExerciseTypeId,
+            WeightKg = item.WeightKg,
+            Sets = item.Sets,
+            Reps = item.Reps
+        };
+    }
+
+    private void CancelEdit()
+    {
+        _editingModel = null;
+    }
+
+    private async Task SaveAsync()
+    {
+        if (_editingModel == null || string.IsNullOrWhiteSpace(_userId)) return;
+        _errorMessage = null;
+        _statusMessage = null;
+
+        try
+        {
+            if (_isNew)
+            {
+                await PerformedExerciseService.CreateAsync(_editingModel, _userId);
+                _statusMessage = "Zapisano wykonane ćwiczenie.";
+            }
+            else
+            {
+                await PerformedExerciseService.UpdateAsync(_editingModel, _userId);
+                _statusMessage = "Zaktualizowano wykonane ćwiczenie.";
+            }
+
+            _editingModel = null;
+            await LoadDataAsync();
+        }
+        catch (Exception ex)
+        {
+            _errorMessage = ex.Message;
+        }
+    }
+
+    private async Task DeleteAsync(int id)
+    {
+        if (string.IsNullOrWhiteSpace(_userId)) return;
+        _errorMessage = null;
+        _statusMessage = null;
+
+        try
+        {
+            await PerformedExerciseService.DeleteAsync(id, _userId);
+            _statusMessage = "Usunięto wpis ćwiczenia.";
+            await LoadDataAsync();
+        }
+        catch (Exception ex)
+        {
+            _errorMessage = ex.Message;
+        }
+    }
+}

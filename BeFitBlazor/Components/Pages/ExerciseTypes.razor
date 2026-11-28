@@ -1,0 +1,199 @@
+﻿@page "/exercise-types"
+@rendermode InteractiveServer
+@inject ExerciseTypeService ExerciseTypeService
+@inject AuthenticationStateProvider AuthStateProvider
+
+<PageTitle>Typy ćwiczeń — BeFit</PageTitle>
+
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <div>
+        <h2>Typy ćwiczeń</h2>
+        <p class="text-muted mb-0">Katalog dostępnych ćwiczeń. Tworzenie, edycja i usuwanie dostępne wyłącznie dla administratora.</p>
+    </div>
+    @if (_isAdmin)
+    {
+        <button class="btn btn-primary" @onclick="StartCreate">Dodaj nowy typ ćwiczenia</button>
+    }
+</div>
+
+@if (!string.IsNullOrWhiteSpace(_statusMessage))
+{
+    <div class="alert alert-success" role="alert">
+        @_statusMessage
+    </div>
+}
+
+@if (!string.IsNullOrWhiteSpace(_errorMessage))
+{
+    <div class="alert alert-danger" role="alert">
+        @_errorMessage
+    </div>
+}
+
+@if (_isAdmin && _editingModel != null)
+{
+    <div class="card mb-4">
+        <div class="card-header">
+            <strong>@(_isNew ? "Nowy typ ćwiczenia" : "Edycja typu ćwiczenia")</strong>
+        </div>
+        <div class="card-body">
+            <EditForm Model="_editingModel" OnValidSubmit="SaveAsync">
+                <DataAnnotationsValidator />
+                <ValidationSummary class="text-danger mb-3" />
+
+                <div class="mb-3">
+                    <label class="form-label" for="nameInput">
+                        @(DisplayHelper.Label(typeof(ExerciseType), nameof(ExerciseType.Name)))
+                    </label>
+                    <InputText id="nameInput" class="form-control" @bind-Value="_editingModel.Name" />
+                    <div class="form-text">@(DisplayHelper.Desc(typeof(ExerciseType), nameof(ExerciseType.Name)))</div>
+                    <ValidationMessage For="() => _editingModel.Name" class="text-danger" />
+                </div>
+
+                <div class="mb-3">
+                    <label class="form-label" for="descInput">
+                        @(DisplayHelper.Label(typeof(ExerciseType), nameof(ExerciseType.Description)))
+                    </label>
+                    <InputTextArea id="descInput" class="form-control" rows="2" @bind-Value="_editingModel.Description" />
+                    <div class="form-text">@(DisplayHelper.Desc(typeof(ExerciseType), nameof(ExerciseType.Description)))</div>
+                    <ValidationMessage For="() => _editingModel.Description" class="text-danger" />
+                </div>
+
+                <button type="submit" class="btn btn-success me-2">Zapisz</button>
+                <button type="button" class="btn btn-secondary" @onclick="CancelEdit">Anuluj</button>
+            </EditForm>
+        </div>
+    </div>
+}
+
+@if (_items == null)
+{
+    <p>Ładowanie typów ćwiczeń...</p>
+}
+else if (_items.Count == 0)
+{
+    <div class="alert alert-info">Brak zdefiniowanych typów ćwiczeń.</div>
+}
+else
+{
+    <table class="table table-striped table-hover align-middle">
+        <thead>
+            <tr>
+                <th>@(DisplayHelper.Label(typeof(ExerciseType), nameof(ExerciseType.Name)))</th>
+                <th>@(DisplayHelper.Label(typeof(ExerciseType), nameof(ExerciseType.Description)))</th>
+                @if (_isAdmin)
+                {
+                    <th class="text-end">Akcje</th>
+                }
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var item in _items)
+            {
+                <tr>
+                    <td><strong>@item.Name</strong></td>
+                    <td>@(string.IsNullOrWhiteSpace(item.Description) ? "—" : item.Description)</td>
+                    @if (_isAdmin)
+                    {
+                        <td class="text-end">
+                            <button class="btn btn-sm btn-outline-primary me-1" @onclick="() => StartEdit(item)">Edytuj</button>
+                            <button class="btn btn-sm btn-outline-danger" @onclick="() => DeleteAsync(item.Id)">Usuń</button>
+                        </td>
+                    }
+                </tr>
+            }
+        </tbody>
+    </table>
+}
+
+@code {
+    private List<ExerciseType>? _items;
+    private ExerciseType? _editingModel;
+    private bool _isNew;
+    private bool _isAdmin;
+    private string? _statusMessage;
+    private string? _errorMessage;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var authState = await AuthStateProvider.GetAuthenticationStateAsync();
+        _isAdmin = authState.User.IsInRole("Admin");
+        await LoadDataAsync();
+    }
+
+    private async Task LoadDataAsync()
+    {
+        _items = await ExerciseTypeService.GetAllAsync();
+    }
+
+    private void StartCreate()
+    {
+        _errorMessage = null;
+        _statusMessage = null;
+        _isNew = true;
+        _editingModel = new ExerciseType();
+    }
+
+    private void StartEdit(ExerciseType item)
+    {
+        _errorMessage = null;
+        _statusMessage = null;
+        _isNew = false;
+        _editingModel = new ExerciseType
+        {
+            Id = item.Id,
+            Name = item.Name,
+            Description = item.Description
+        };
+    }
+
+    private void CancelEdit()
+    {
+        _editingModel = null;
+    }
+
+    private async Task SaveAsync()
+    {
+        if (_editingModel == null) return;
+        _errorMessage = null;
+        _statusMessage = null;
+
+        try
+        {
+            if (_isNew)
+            {
+                await ExerciseTypeService.CreateAsync(_editingModel, _isAdmin);
+                _statusMessage = "Dodano nowy typ ćwiczenia.";
+            }
+            else
+            {
+                await ExerciseTypeService.UpdateAsync(_editingModel, _isAdmin);
+                _statusMessage = "Zaktualizowano typ ćwiczenia.";
+            }
+
+            _editingModel = null;
+            await LoadDataAsync();
+        }
+        catch (Exception ex)
+        {
+            _errorMessage = ex.Message;
+        }
+    }
+
+    private async Task DeleteAsync(int id)
+    {
+        _errorMessage = null;
+        _statusMessage = null;
+
+        try
+        {
+            await ExerciseTypeService.DeleteAsync(id, _isAdmin);
+            _statusMessage = "Usunięto typ ćwiczenia.";
+            await LoadDataAsync();
+        }
+        catch (Exception ex)
+        {
+            _errorMessage = ex.Message;
+        }
+    }
+}

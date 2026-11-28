@@ -1,0 +1,210 @@
+﻿@page "/training-sessions"
+@attribute [Authorize]
+@rendermode InteractiveServer
+@inject TrainingSessionService SessionService
+@inject AuthenticationStateProvider AuthStateProvider
+
+<PageTitle>Moje sesje treningowe — BeFit</PageTitle>
+
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <div>
+        <h2>Moje sesje treningowe</h2>
+        <p class="text-muted mb-0">Zarządzaj swoimi treningami. Widzisz i edytujesz wyłącznie własne sesje.</p>
+    </div>
+    <button class="btn btn-primary" @onclick="StartCreate">Nowa sesja treningowa</button>
+</div>
+
+@if (!string.IsNullOrWhiteSpace(_statusMessage))
+{
+    <div class="alert alert-success">@_statusMessage</div>
+}
+
+@if (!string.IsNullOrWhiteSpace(_errorMessage))
+{
+    <div class="alert alert-danger">@_errorMessage</div>
+}
+
+@if (_editingModel != null)
+{
+    <div class="card mb-4">
+        <div class="card-header">
+            <strong>@(_isNew ? "Nowa sesja treningowa" : "Edycja sesji treningowej")</strong>
+        </div>
+        <div class="card-body">
+            <EditForm Model="_editingModel" OnValidSubmit="SaveAsync">
+                <DataAnnotationsValidator />
+                <ValidationSummary class="text-danger mb-3" />
+
+                <div class="row">
+                    <div class="col-md-6 mb-3">
+                        <label class="form-label" for="startInput">
+                            @(DisplayHelper.Label(typeof(TrainingSession), nameof(TrainingSession.StartTime)))
+                        </label>
+                        <InputDate id="startInput" Type="InputDateType.DateTimeLocal" class="form-control" @bind-Value="_editingModel.StartTime" />
+                        <div class="form-text">@(DisplayHelper.Desc(typeof(TrainingSession), nameof(TrainingSession.StartTime)))</div>
+                        <ValidationMessage For="() => _editingModel.StartTime" class="text-danger" />
+                    </div>
+
+                    <div class="col-md-6 mb-3">
+                        <label class="form-label" for="endInput">
+                            @(DisplayHelper.Label(typeof(TrainingSession), nameof(TrainingSession.EndTime)))
+                        </label>
+                        <InputDate id="endInput" Type="InputDateType.DateTimeLocal" class="form-control" @bind-Value="_editingModel.EndTime" />
+                        <div class="form-text">@(DisplayHelper.Desc(typeof(TrainingSession), nameof(TrainingSession.EndTime)))</div>
+                        <ValidationMessage For="() => _editingModel.EndTime" class="text-danger" />
+                    </div>
+                </div>
+
+                <div class="mb-3">
+                    <label class="form-label" for="notesInput">
+                        @(DisplayHelper.Label(typeof(TrainingSession), nameof(TrainingSession.Notes)))
+                    </label>
+                    <InputText id="notesInput" class="form-control" @bind-Value="_editingModel.Notes" />
+                    <div class="form-text">@(DisplayHelper.Desc(typeof(TrainingSession), nameof(TrainingSession.Notes)))</div>
+                    <ValidationMessage For="() => _editingModel.Notes" class="text-danger" />
+                </div>
+
+                <button type="submit" class="btn btn-success me-2">Zapisz</button>
+                <button type="button" class="btn btn-secondary" @onclick="CancelEdit">Anuluj</button>
+            </EditForm>
+        </div>
+    </div>
+}
+
+@if (_sessions == null)
+{
+    <p>Ładowanie sesji treningowych...</p>
+}
+else if (_sessions.Count == 0)
+{
+    <div class="alert alert-info">Nie masz jeszcze żadnych sesji treningowych. Kliknij „Nowa sesja treningowa”, aby dodać pierwszą.</div>
+}
+else
+{
+    <table class="table table-striped table-hover align-middle">
+        <thead>
+            <tr>
+                <th>@(DisplayHelper.Label(typeof(TrainingSession), nameof(TrainingSession.StartTime)))</th>
+                <th>@(DisplayHelper.Label(typeof(TrainingSession), nameof(TrainingSession.EndTime)))</th>
+                <th>@(DisplayHelper.Label(typeof(TrainingSession), nameof(TrainingSession.Notes)))</th>
+                <th class="text-end">Akcje</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var session in _sessions)
+            {
+                <tr>
+                    <td>@session.StartTime.ToString("dd.MM.yyyy HH:mm")</td>
+                    <td>@session.EndTime.ToString("dd.MM.yyyy HH:mm")</td>
+                    <td>@(string.IsNullOrWhiteSpace(session.Notes) ? "—" : session.Notes)</td>
+                    <td class="text-end">
+                        <button class="btn btn-sm btn-outline-primary me-1" @onclick="() => StartEdit(session)">Edytuj</button>
+                        <button class="btn btn-sm btn-outline-danger" @onclick="() => DeleteAsync(session.Id)">Usuń</button>
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+}
+
+@code {
+    private string? _userId;
+    private List<TrainingSession>? _sessions;
+    private TrainingSession? _editingModel;
+    private bool _isNew;
+    private string? _statusMessage;
+    private string? _errorMessage;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var authState = await AuthStateProvider.GetAuthenticationStateAsync();
+        _userId = authState.User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (!string.IsNullOrWhiteSpace(_userId))
+        {
+            await LoadDataAsync();
+        }
+    }
+
+    private async Task LoadDataAsync()
+    {
+        _sessions = await SessionService.GetUserSessionsAsync(_userId!);
+    }
+
+    private void StartCreate()
+    {
+        _errorMessage = null;
+        _statusMessage = null;
+        _isNew = true;
+        var now = DateTime.Now;
+        _editingModel = new TrainingSession
+        {
+            StartTime = new DateTime(now.Year, now.Month, now.Day, now.Hour, now.Minute, 0),
+            EndTime = new DateTime(now.Year, now.Month, now.Day, now.Hour, now.Minute, 0).AddHours(1)
+        };
+    }
+
+    private void StartEdit(TrainingSession session)
+    {
+        _errorMessage = null;
+        _statusMessage = null;
+        _isNew = false;
+        _editingModel = new TrainingSession
+        {
+            Id = session.Id,
+            StartTime = session.StartTime,
+            EndTime = session.EndTime,
+            Notes = session.Notes
+        };
+    }
+
+    private void CancelEdit()
+    {
+        _editingModel = null;
+    }
+
+    private async Task SaveAsync()
+    {
+        if (_editingModel == null || string.IsNullOrWhiteSpace(_userId)) return;
+        _errorMessage = null;
+        _statusMessage = null;
+
+        try
+        {
+            if (_isNew)
+            {
+                await SessionService.CreateAsync(_editingModel, _userId);
+                _statusMessage = "Dodano nową sesję treningową.";
+            }
+            else
+            {
+                await SessionService.UpdateAsync(_editingModel, _userId);
+                _statusMessage = "Zaktualizowano sesję treningową.";
+            }
+
+            _editingModel = null;
+            await LoadDataAsync();
+        }
+        catch (Exception ex)
+        {
+            _errorMessage = ex.Message;
+        }
+    }
+
+    private async Task DeleteAsync(int id)
+    {
+        if (string.IsNullOrWhiteSpace(_userId)) return;
+        _errorMessage = null;
+        _statusMessage = null;
+
+        try
+        {
+            await SessionService.DeleteAsync(id, _userId);
+            _statusMessage = "Usunięto sesję treningową.";
+            await LoadDataAsync();
+        }
+        catch (Exception ex)
+        {
+            _errorMessage = ex.Message;
+        }
+    }
+}
